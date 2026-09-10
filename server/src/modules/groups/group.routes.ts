@@ -1,0 +1,23 @@
+import { Router } from "express"
+import { z } from "zod"
+import { sendSuccess } from "../../http/response.js"
+import { authenticate, requireAuthContext } from "../../middleware/auth.js"
+import { addGroupMembers, complainGroup, createGroup, dissolveGroup, getGroup, leaveGroup, listGroups, publishAnnouncement, removeGroupMember, saveGroup, searchGroupMessages, transferGroup, updateGroup, updateGroupMember } from "./group.service.js"
+
+export const groupRouter = Router()
+const id = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] ?? "" : value ?? ""
+groupRouter.use("/groups", authenticate)
+groupRouter.get("/groups", async (request, response) => sendSuccess(response, await listGroups(requireAuthContext(request).userId, request.query.saved === "true")))
+groupRouter.post("/groups", async (request, response) => { const auth = requireAuthContext(request); const input = z.object({ name: z.string().trim().min(1).max(100), memberIds: z.array(z.string()).min(1).max(499), avatarUrl: z.string().url().optional(), joinPolicy: z.enum(["invite", "approval", "open"]).optional() }).parse(request.body); return sendSuccess(response, await createGroup(auth.userId, auth.enterpriseId, input), 201) })
+groupRouter.get("/groups/:groupId", async (request, response) => sendSuccess(response, await getGroup(id(request.params.groupId), requireAuthContext(request).userId)))
+groupRouter.patch("/groups/:groupId", async (request, response) => { const input = z.object({ name: z.string().trim().min(1).max(100).optional(), avatarUrl: z.string().url().nullable().optional(), joinPolicy: z.enum(["invite", "approval", "open"]).optional(), showMemberAliases: z.boolean().optional() }).parse(request.body); return sendSuccess(response, await updateGroup(id(request.params.groupId), requireAuthContext(request).userId, input)) })
+groupRouter.post("/groups/:groupId/members", async (request, response) => sendSuccess(response, await addGroupMembers(id(request.params.groupId), requireAuthContext(request).userId, z.object({ memberIds: z.array(z.string()).min(1).max(499) }).parse(request.body).memberIds)))
+groupRouter.delete("/groups/:groupId/members/:userId", async (request, response) => sendSuccess(response, await removeGroupMember(id(request.params.groupId), requireAuthContext(request).userId, id(request.params.userId))))
+groupRouter.patch("/groups/:groupId/members/:userId", async (request, response) => { const input = z.object({ role: z.enum(["admin", "member"]).optional(), alias: z.string().max(100).nullable().optional(), mutedUntil: z.string().datetime().nullable().optional() }).parse(request.body); return sendSuccess(response, await updateGroupMember(id(request.params.groupId), requireAuthContext(request).userId, id(request.params.userId), input)) })
+groupRouter.post("/groups/:groupId/leave", async (request, response) => sendSuccess(response, await leaveGroup(id(request.params.groupId), requireAuthContext(request).userId)))
+groupRouter.post("/groups/:groupId/transfer", async (request, response) => sendSuccess(response, await transferGroup(id(request.params.groupId), requireAuthContext(request).userId, z.object({ userId: z.string().min(1) }).parse(request.body).userId)))
+groupRouter.delete("/groups/:groupId", async (request, response) => sendSuccess(response, await dissolveGroup(id(request.params.groupId), requireAuthContext(request).userId)))
+groupRouter.post("/groups/:groupId/announcements", async (request, response) => { const input = z.object({ content: z.string().trim().min(1).max(5000), isPinned: z.boolean().default(false) }).parse(request.body); return sendSuccess(response, await publishAnnouncement(id(request.params.groupId), requireAuthContext(request).userId, input.content, input.isPinned), 201) })
+groupRouter.put("/groups/:groupId/saved", async (request, response) => sendSuccess(response, await saveGroup(id(request.params.groupId), requireAuthContext(request).userId, z.object({ saved: z.boolean() }).parse(request.body).saved)))
+groupRouter.post("/groups/:groupId/complaints", async (request, response) => { const auth = requireAuthContext(request); const input = z.object({ reason: z.string().trim().min(1).max(200), detail: z.string().max(5000).optional() }).parse(request.body); return sendSuccess(response, await complainGroup(id(request.params.groupId), auth.userId, auth.enterpriseId, input.reason, input.detail), 201) })
+groupRouter.get("/groups/:groupId/messages/search", async (request, response) => sendSuccess(response, await searchGroupMessages(id(request.params.groupId), requireAuthContext(request).userId, z.object({ keyword: z.string().trim().min(1).max(100) }).parse(request.query).keyword)))

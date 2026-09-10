@@ -1,0 +1,8 @@
+.admin-shell { min-width: 320px; }
+.admin-main-column { min-width: 0; }
+.admin-shell :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.admin-shell table { border-collapse: collapse; }
+@media (min-width: 1024px) {
+  .admin-main-column { margin-left: 16rem; }
+}
+@media print { .admin-shell aside, .admin-shell header { display: none; } .admin-shell main { padding: 0; } }

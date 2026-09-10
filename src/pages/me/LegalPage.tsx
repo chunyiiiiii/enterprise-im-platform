@@ -1,0 +1,4 @@
+import { useLocation, useNavigate } from "react-router-dom"
+import { ChevronLeft } from "lucide-react"
+import { Button } from "@/components/ui/button"
+export default function LegalPage() { const navigate = useNavigate(); const privacy = useLocation().pathname.includes("privacy"); return <div className="h-full overflow-y-auto bg-background"><header className="flex items-center gap-2 border-b p-3"><Button variant="ghost" size="icon" onClick={() => navigate(-1)}><ChevronLeft /></Button><h1 className="font-semibold">{privacy ? "隐私政策" : "用户协议"}</h1></header><article className="mx-auto max-w-3xl space-y-4 p-6 text-sm leading-7"><h2 className="text-lg font-semibold">{privacy ? "企业通讯隐私说明" : "企业通讯使用条款"}</h2><p>{privacy ? "系统仅在企业授权范围内处理账号资料、组织关系、消息、文件和安全审计信息。访问消息和文件时始终校验会话成员权限。" : "本系统用于企业内部沟通与项目演示。用户应遵守企业安全制度，不得传播违法内容、泄露机密或尝试绕过权限控制。"}</p><p>实际生产部署前，企业管理员应根据所在地法律和组织政策补充正式条款、保存期限与联系渠道。</p></article></div> }

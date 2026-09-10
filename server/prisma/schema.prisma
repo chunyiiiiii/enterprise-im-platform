@@ -1,0 +1,757 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Enterprise {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  logoUrl   String?
+  status    String    @default("active")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  users           User[]
+  departments     Department[]
+  conversations   Conversation[]
+  workbenchApps   WorkbenchApp[]
+  adminRoles      AdminRole[]
+  sensitiveWords  SensitiveWord[]
+  riskEvents      RiskEvent[]
+  complaints      Complaint[]
+  auditLogs       AuditLog[]
+  systemSettings  SystemSetting[]
+  releaseVersions ReleaseVersion[]
+  dailyMetrics    DailyMetric[]
+  contactPolicy   ContactPolicy?
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  enterpriseId       String
+  username           String    @unique
+  phone              String    @unique
+  email              String?   @unique
+  passwordHash       String
+  name               String
+  avatarUrl          String?
+  employeeNumber     String?
+  status             String    @default("active")
+  presence           String    @default("offline")
+  isOfficial         Boolean   @default(false)
+  isRobot            Boolean   @default(false)
+  loginEnabled       Boolean   @default(true)
+  multiDeviceEnabled Boolean   @default(true)
+  maxDevices         Int       @default(3)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  enterprise             Enterprise            @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+  profile                UserProfile?
+  devices                Device[]
+  sessionTokens          SessionToken[]
+  departmentMemberships  DepartmentMember[]
+  sentFriendRequests     FriendRequest[]       @relation("FriendRequestSender")
+  receivedFriendRequests FriendRequest[]       @relation("FriendRequestReceiver")
+  friendshipsOwned       Friendship[]          @relation("FriendshipOwner")
+  friendshipsReceived    Friendship[]          @relation("FriendshipFriend")
+  blacklistsOwned        Blacklist[]           @relation("BlacklistOwner")
+  blacklistsReceived     Blacklist[]           @relation("BlacklistBlocked")
+  followsOwned           SpecialFollow[]       @relation("SpecialFollowOwner")
+  followsReceived        SpecialFollow[]       @relation("SpecialFollowTarget")
+  conversationMembers    ConversationMember[]
+  conversationSettings   ConversationSetting[]
+  groupMembers           GroupMember[]
+  messageReceipts        MessageReceipt[]
+  messageReactions       MessageReaction[]
+  messageFavorites       MessageFavorite[]
+  ownedFiles             FileAsset[]
+  uploadSessions         UploadSession[]
+  fileTransfers          FileTransferLog[]
+  userSetting            UserSetting?
+  notificationSetting    NotificationSetting?
+  adminUserRoles         AdminUserRole[]
+
+  @@unique([enterpriseId, employeeNumber])
+  @@index([enterpriseId, status])
+}
+
+model UserProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  jobTitle    String?
+  region      String?
+  signature   String?
+  shortNumber String?
+  extraJson   String   @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Device {
+  id           String   @id @default(cuid())
+  userId       String
+  deviceId     String
+  name         String
+  platform     String
+  lastIp       String?
+  lastActiveAt DateTime @default(now())
+  trusted      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@index([userId, lastActiveAt])
+}
+
+model SessionToken {
+  id        String    @id @default(cuid())
+  userId    String
+  deviceId  String?
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model VerificationCode {
+  id         String    @id @default(cuid())
+  phone      String
+  purpose    String
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, purpose, createdAt])
+}
+
+model Department {
+  id           String    @id @default(cuid())
+  enterpriseId String
+  parentId     String?
+  name         String
+  order        Int       @default(0)
+  status       String    @default("active")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  enterprise Enterprise         @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+  parent     Department?        @relation("DepartmentHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children   Department[]       @relation("DepartmentHierarchy")
+  members    DepartmentMember[]
+
+  @@unique([enterpriseId, parentId, name])
+  @@index([enterpriseId, order])
+}
+
+model DepartmentMember {
+  id                String   @id @default(cuid())
+  departmentId      String
+  userId            String
+  jobTitle          String?
+  isPrimary         Boolean  @default(false)
+  isManager         Boolean  @default(false)
+  canBroadcast      Boolean  @default(false)
+  canViewDepartment Boolean  @default(true)
+  joinedAt          DateTime @default(now())
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([departmentId, userId])
+  @@index([userId])
+}
+
+model FriendRequest {
+  id         String    @id @default(cuid())
+  senderId   String
+  receiverId String
+  message    String?
+  source     String?
+  status     String    @default("pending")
+  handledAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  sender   User @relation("FriendRequestSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("FriendRequestReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([receiverId, status, createdAt])
+  @@index([senderId, createdAt])
+}
+
+model Friendship {
+  id         String   @id @default(cuid())
+  userId     String
+  friendId   String
+  alias      String?
+  tagsJson   String   @default("[]")
+  isFavorite Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user   User @relation("FriendshipOwner", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("FriendshipFriend", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, friendId])
+  @@index([friendId])
+}
+
+model ContactPolicy {
+  id                        String   @id @default(cuid())
+  enterpriseId              String   @unique
+  allowDepartmentFriendship Boolean  @default(true)
+  autoAcceptSameDepartment  Boolean  @default(false)
+  dailyRequestLimit         Int      @default(30)
+  updatedAt                 DateTime @updatedAt
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+}
+
+model Blacklist {
+  id        String   @id @default(cuid())
+  userId    String
+  blockedId String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user    User @relation("BlacklistOwner", fields: [userId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlacklistBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, blockedId])
+}
+
+model SpecialFollow {
+  id        String   @id @default(cuid())
+  userId    String
+  targetId  String
+  createdAt DateTime @default(now())
+
+  user   User @relation("SpecialFollowOwner", fields: [userId], references: [id], onDelete: Cascade)
+  target User @relation("SpecialFollowTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetId])
+}
+
+model Conversation {
+  id            String    @id @default(cuid())
+  enterpriseId  String
+  type          String
+  title         String?
+  avatarUrl     String?
+  sequence      Int       @default(0)
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  enterprise Enterprise            @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+  members    ConversationMember[]
+  settings   ConversationSetting[]
+  messages   Message[]
+  group      Group?
+  files      FileAsset[]
+
+  @@index([enterpriseId, updatedAt])
+}
+
+model ConversationMember {
+  id               String    @id @default(cuid())
+  conversationId   String
+  userId           String
+  role             String    @default("member")
+  joinedAt         DateTime  @default(now())
+  leftAt           DateTime?
+  lastReadSequence Int       @default(0)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId, leftAt])
+}
+
+model ConversationSetting {
+  id                String   @id @default(cuid())
+  conversationId    String
+  userId            String
+  isPinned          Boolean  @default(false)
+  isMuted           Boolean  @default(false)
+  isSavedToContacts Boolean  @default(false)
+  draft             String?
+  hiddenAt          DateTime?
+  clearBeforeSequence Int    @default(0)
+  updatedAt         DateTime @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id              String    @id @default(cuid())
+  clientMessageId String
+  conversationId  String
+  senderId        String
+  sequence        Int
+  type            String
+  content         String
+  fileId          String?
+  cardUserId      String?
+  quotedMessageId String?
+  status          String    @default("sent")
+  isReadAfterBurn Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  editedAt        DateTime?
+  recalledAt      DateTime?
+  deletedAt       DateTime?
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  file         FileAsset?        @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  receipts     MessageReceipt[]
+  edits        MessageEdit[]
+  reactions    MessageReaction[]
+  favorites    MessageFavorite[]
+
+  @@unique([conversationId, clientMessageId])
+  @@unique([conversationId, sequence])
+  @@index([senderId, createdAt])
+  @@index([fileId])
+}
+
+model MessageReceipt {
+  id          String    @id @default(cuid())
+  messageId   String
+  userId      String
+  deliveredAt DateTime?
+  readAt      DateTime?
+  burnedAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@index([userId, readAt])
+}
+
+model MessageEdit {
+  id              String   @id @default(cuid())
+  messageId       String
+  editorId        String
+  previousContent String
+  newContent      String
+  createdAt       DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, createdAt])
+}
+
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  reaction  String   @default("like")
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, reaction])
+}
+
+model MessageFavorite {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+}
+
+model Group {
+  id                String    @id @default(cuid())
+  conversationId    String    @unique
+  number            String    @unique
+  ownerId           String
+  name              String
+  avatarUrl         String?
+  joinPolicy        String    @default("invite")
+  showMemberAliases Boolean   @default(true)
+  maxMembers        Int       @default(500)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  dissolvedAt       DateTime?
+
+  conversation  Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  members       GroupMember[]
+  announcements GroupAnnouncement[]
+  operationLogs GroupOperationLog[]
+
+  @@index([ownerId])
+}
+
+model GroupMember {
+  id         String    @id @default(cuid())
+  groupId    String
+  userId     String
+  role       String    @default("member")
+  alias      String?
+  invitedBy  String?
+  joinedAt   DateTime  @default(now())
+  mutedUntil DateTime?
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model GroupAnnouncement {
+  id        String   @id @default(cuid())
+  groupId   String
+  authorId  String
+  content   String
+  isPinned  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, isPinned, createdAt])
+}
+
+model GroupOperationLog {
+  id         String   @id @default(cuid())
+  groupId    String
+  operatorId String
+  action     String
+  targetId   String?
+  detailJson String   @default("{}")
+  createdAt  DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+}
+
+model FileAsset {
+  id             String    @id @default(cuid())
+  ownerId        String
+  conversationId String?
+  name           String
+  storedName     String
+  mimeType       String
+  extension      String
+  size           Int
+  sha256         String
+  storagePath    String
+  status         String    @default("ready")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  owner          User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  conversation   Conversation?     @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  uploadSessions UploadSession[]
+  transferLogs   FileTransferLog[]
+  messages       Message[]
+
+  @@index([conversationId, createdAt])
+  @@index([sha256])
+}
+
+model UploadSession {
+  id                 String   @id @default(cuid())
+  ownerId            String
+  fileAssetId        String?
+  fileName           String
+  mimeType           String
+  fileSize           Int
+  chunkSize          Int
+  totalChunks        Int
+  uploadedChunksJson String   @default("[]")
+  status             String   @default("pending")
+  expiresAt          DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  fileAsset FileAsset? @relation(fields: [fileAssetId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, status])
+}
+
+model FileTransferLog {
+  id          String   @id @default(cuid())
+  fileAssetId String
+  userId      String
+  action      String
+  bytes       Int      @default(0)
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  fileAsset FileAsset @relation(fields: [fileAssetId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([fileAssetId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model UserSetting {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  language          String   @default("zh-CN")
+  theme             String   @default("system")
+  fontScale         String   @default("medium")
+  enterToSend       Boolean  @default(true)
+  autoDownloadFiles Boolean  @default(false)
+  launchOnStartup   Boolean  @default(false)
+  chatBackground    String?
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationSetting {
+  id                          String   @id @default(cuid())
+  userId                      String   @unique
+  receiveMessageNotifications Boolean  @default(true)
+  receiveCallInvitations      Boolean  @default(true)
+  showMessagePreview          Boolean  @default(true)
+  soundEnabled                Boolean  @default(true)
+  vibrationEnabled            Boolean  @default(true)
+  desktopNotificationsEnabled Boolean  @default(false)
+  mentionNotificationsEnabled Boolean  @default(true)
+  draftReminderEnabled        Boolean  @default(true)
+  doNotDisturbEnabled         Boolean  @default(false)
+  doNotDisturbAllDay          Boolean  @default(false)
+  doNotDisturbStart           String   @default("22:00")
+  doNotDisturbEnd             String   @default("08:00")
+  updatedAt                   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WorkbenchApp {
+  id           String   @id @default(cuid())
+  enterpriseId String
+  name         String
+  iconUrl      String?
+  url          String
+  enabled      Boolean  @default(true)
+  order        Int      @default(0)
+  configJson   String   @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  enterprise Enterprise          @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+  scopes     WorkbenchAppScope[]
+
+  @@unique([enterpriseId, name])
+  @@index([enterpriseId, order])
+}
+
+model WorkbenchAppScope {
+  id           String  @id @default(cuid())
+  appId        String
+  scopeType    String
+  departmentId String?
+  userId       String?
+  roleCode     String?
+
+  app WorkbenchApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@index([appId, scopeType])
+}
+
+model AdminRole {
+  id           String   @id @default(cuid())
+  enterpriseId String
+  code         String
+  name         String
+  description  String?
+  system       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  enterprise  Enterprise        @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+  permissions AdminPermission[]
+  userRoles   AdminUserRole[]
+
+  @@unique([enterpriseId, code])
+}
+
+model AdminPermission {
+  id         String @id @default(cuid())
+  roleId     String
+  permission String
+
+  role AdminRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permission])
+  @@index([permission])
+}
+
+model AdminUserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role AdminRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+}
+
+model SensitiveWord {
+  id           String   @id @default(cuid())
+  enterpriseId String
+  word         String
+  replacement  String?
+  severity     String   @default("warning")
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@unique([enterpriseId, word])
+}
+
+model RiskEvent {
+  id           String    @id @default(cuid())
+  enterpriseId String
+  messageId    String?
+  userId       String?
+  type         String
+  severity     String
+  status       String    @default("open")
+  detailJson   String    @default("{}")
+  handledBy    String?
+  handledAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@index([enterpriseId, status, createdAt])
+}
+
+model Complaint {
+  id           String    @id @default(cuid())
+  enterpriseId String
+  reporterId   String
+  targetType   String
+  targetId     String
+  reason       String
+  detail       String?
+  status       String    @default("pending")
+  handledBy    String?
+  handledAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@index([enterpriseId, status, createdAt])
+  @@index([reporterId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  enterpriseId String
+  actorId      String
+  action       String
+  resourceType String
+  resourceId   String?
+  reason       String?
+  requestId    String
+  beforeJson   String?
+  afterJson    String?
+  result       String   @default("success")
+  ip           String?
+  createdAt    DateTime @default(now())
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@index([enterpriseId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([requestId])
+}
+
+model SystemSetting {
+  id           String   @id @default(cuid())
+  enterpriseId String
+  key          String
+  valueJson    String
+  description  String?
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@unique([enterpriseId, key])
+}
+
+model ReleaseVersion {
+  id           String    @id @default(cuid())
+  enterpriseId String
+  platform     String
+  version      String
+  buildNumber  Int
+  downloadUrl  String?
+  releaseNotes String?
+  forceUpdate  Boolean   @default(false)
+  publishedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@unique([enterpriseId, platform, version])
+}
+
+model DailyMetric {
+  id                  String   @id @default(cuid())
+  enterpriseId        String
+  date                DateTime
+  activeUsers         Int      @default(0)
+  newUsers            Int      @default(0)
+  directConversations Int      @default(0)
+  groupConversations  Int      @default(0)
+  newGroups           Int      @default(0)
+  messages            Int      @default(0)
+  files               Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  enterprise Enterprise @relation(fields: [enterpriseId], references: [id], onDelete: Cascade)
+
+  @@unique([enterpriseId, date])
+  @@index([enterpriseId, date])
+}
