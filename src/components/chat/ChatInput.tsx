@@ -129,6 +129,8 @@ export const ChatInput = forwardRef(({
       }
       if (newVal.endsWith('@')) {
           setMentionOpen(true)
+      } else {
+          setMentionOpen(false)
       }
 
       // Typing indicator logic
@@ -152,7 +154,10 @@ export const ChatInput = forwardRef(({
   }
 
   const handleMentionSelect = (user: { id: string, name: string }) => {
-    setMessage(prev => prev + "@" + user.name + " ")
+    const base = message.endsWith("@") ? message.slice(0, -1) : message
+    const next = `${base}@${user.name} `
+    setMessage(next)
+    if (!editingMessage) onMessageChange?.(next)
     setMentionOpen(false)
     inputRef.current?.focus()
   }
